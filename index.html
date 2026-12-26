@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stardust Isles — a tiny open-world adventure</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#123a6d;
+    font-family:"Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;
+    -webkit-user-select:none; user-select:none; touch-action:none; }
+  #game { position:absolute; inset:0; width:100%; height:100%; display:block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .5s; }
+  #hud.on { opacity:1; }
+  .pill { position:absolute; display:flex; align-items:center; gap:8px;
+    background:rgba(20,24,64,.62); color:#fff; border:2px solid rgba(255,255,255,.35);
+    border-radius:999px; padding:7px 16px 7px 12px; font-weight:700; font-size:17px;
+    box-shadow:0 4px 14px rgba(0,0,0,.35); backdrop-filter:blur(3px); }
+  #crystalPill { top:14px; left:14px; }
+  #crystalPill .gem { color:#7df3ff; font-size:20px; text-shadow:0 0 8px #39d5f0; }
+  #crystalPill.pop { animation:pop .35s ease; }
+  @keyframes pop { 40% { transform:scale(1.18); } }
+  #starPill { top:62px; left:14px; font-size:15px; padding:5px 14px 5px 12px; }
+  #starPill .star { color:#ffd93d; text-shadow:0 0 8px #ffb703; }
+  #clockPill { top:14px; right:176px; font-size:15px; padding:6px 14px; }
+  #objective { position:absolute; top:14px; left:50%; transform:translateX(-50%);
+    max-width:min(560px,58vw); text-align:center; background:rgba(20,24,64,.62);
+    color:#ffe9a8; border:2px solid rgba(255,217,61,.55); border-radius:16px;
+    padding:8px 18px; font-size:15px; font-weight:700; line-height:1.35;
+    box-shadow:0 4px 14px rgba(0,0,0,.35); backdrop-filter:blur(3px); }
+  #objective small { display:block; color:#cfe6ff; font-weight:600; font-size:12.5px; }
+  #minimapWrap { position:absolute; top:12px; right:12px; width:150px; height:150px;
+    border-radius:50%; border:3px solid rgba(255,255,255,.75);
+    box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 0 0 2px rgba(20,24,64,.5);
+    overflow:hidden; background:#1b6fb8; }
+  #minimap { width:100%; height:100%; display:block; }
+  #hint { position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+    background:rgba(20,24,64,.55); color:#eaf4ff; border-radius:999px;
+    padding:6px 18px; font-size:13px; font-weight:600; white-space:nowrap;
+    border:1.5px solid rgba(255,255,255,.25); }
+  #prompt { position:absolute; bottom:22%; left:50%; transform:translateX(-50%);
+    background:#ffd93d; color:#4a2c00; border-radius:999px; padding:8px 20px;
+    font-size:16px; font-weight:800; box-shadow:0 6px 18px rgba(0,0,0,.4);
+    opacity:0; transition:opacity .15s; white-space:nowrap; }
+  #prompt.on { opacity:1; animation:bob 1s ease-in-out infinite; }
+  @keyframes bob { 50% { transform:translateX(-50%) translateY(-5px); } }
+  #toast { position:absolute; top:22%; left:50%; transform:translateX(-50%) scale(.9);
+    background:linear-gradient(135deg,#ff8fab,#ffb703); color:#fff; border-radius:18px;
+    padding:14px 30px; font-size:21px; font-weight:800; text-align:center;
+    text-shadow:0 2px 4px rgba(0,0,0,.3); box-shadow:0 10px 28px rgba(0,0,0,.45);
+    opacity:0; transition:all .3s cubic-bezier(.2,1.6,.4,1); pointer-events:none; max-width:88vw; }
+  #toast.on { opacity:1; transform:translateX(-50%) scale(1); }
+  #toast small { display:block; font-size:14px; font-weight:700; opacity:.95; }
+
+  /* ---------- Dialogue ---------- */
+  #dialogue { position:absolute; left:50%; bottom:56px; transform:translateX(-50%) translateY(20px);
+    width:min(620px,92vw); background:rgba(255,251,240,.97); border-radius:20px;
+    border:3px solid #ffb703; box-shadow:0 14px 36px rgba(0,0,0,.5);
+    padding:16px 22px 14px; opacity:0; pointer-events:none; transition:all .25s; }
+  #dialogue.on { opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto; }
+  #dlgName { font-size:15px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+  #dlgText { font-size:18px; line-height:1.45; color:#33304d; margin:4px 0 8px; min-height:52px; }
+  #dlgNext { text-align:right; font-size:13px; font-weight:800; color:#e07a1f;
+    animation:bob2 .8s ease-in-out infinite; }
+  @keyframes bob2 { 50% { transform:translateY(3px); } }
+
+  /* ---------- Title / win overlays ---------- */
+  .overlay { position:absolute; inset:0; display:flex; align-items:center;
+    transition:opacity .6s; z-index:5; }
+  .overlay.hidden { opacity:0; pointer-events:none; }
+  #titleScreen { background:linear-gradient(90deg, rgba(18,16,72,.72) 0%, rgba(18,16,72,.38) 46%, rgba(18,16,72,0) 72%); }
+  #titleCard { margin-left:5vw; max-width:560px; color:#fff; padding:24px 8px; }
+  #titleCard .kicker { font-size:14px; font-weight:800; letter-spacing:.34em; color:#7df3ff;
+    text-transform:uppercase; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+  #titleCard h1 { font-size:clamp(52px,8.5vw,96px); line-height:.98; font-weight:900;
+    background:linear-gradient(180deg,#fff7ae 8%,#ffd93d 42%,#ff8fab 78%,#c77dff 105%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 4px 0 rgba(90,24,120,.55)) drop-shadow(0 10px 22px rgba(0,0,0,.45)); }
+  #titleCard p { font-size:18px; line-height:1.5; margin:16px 0 6px; color:#eef6ff;
+    text-shadow:0 2px 8px rgba(0,0,0,.75); max-width:480px; }
+  .badges { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 22px; }
+  .badges span { background:rgba(255,255,255,.16); border:1.5px solid rgba(255,255,255,.5);
+    border-radius:999px; padding:5px 14px; font-size:13.5px; font-weight:700; color:#fff;
+    backdrop-filter:blur(3px); }
+  .bigBtn { pointer-events:auto; cursor:pointer; border:none; border-radius:999px;
+    background:linear-gradient(135deg,#ffb703,#ff6b9d); color:#fff; font-family:inherit;
+    font-size:23px; font-weight:900; padding:15px 46px; letter-spacing:.02em;
+    box-shadow:0 10px 26px rgba(255,107,157,.55), inset 0 -4px 0 rgba(0,0,0,.18);
+    transition:transform .15s; }
+  .bigBtn:hover { transform:scale(1.06) rotate(-1deg); }
+  .controls { margin-top:20px; font-size:14.5px; line-height:1.9; color:#dbeafe;
+    text-shadow:0 2px 6px rgba(0,0,0,.8); }
+  kbd { background:rgba(255,255,255,.92); color:#23204d; border-radius:6px; padding:1px 8px;
+    font-family:inherit; font-weight:800; font-size:13px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  #winScreen { justify-content:center; background:rgba(14,10,52,.28); }
+  #winCard { background:rgba(255,251,240,.97); border:4px solid #ffd93d; border-radius:28px;
+    padding:34px 48px; text-align:center; max-width:min(560px,92vw);
+    box-shadow:0 24px 60px rgba(0,0,0,.55); animation:winIn .6s cubic-bezier(.2,1.5,.4,1); }
+  @keyframes winIn { from { transform:scale(.7) translateY(40px); opacity:0; } }
+  #winCard h2 { font-size:42px; font-weight:900; color:#5a189a; line-height:1.1; }
+  #winCard p { font-size:17px; color:#44406b; margin:12px 0; line-height:1.55; }
+  #winStats { display:flex; gap:12px; justify-content:center; margin:18px 0 24px; flex-wrap:wrap; }
+  #winStats div { background:#fff3d6; border:2px solid #ffd93d; border-radius:16px;
+    padding:10px 18px; font-weight:800; color:#7a4d00; font-size:16px; }
+  #winStats b { display:block; font-size:26px; color:#e07a1f; }
+  .btnRow { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .ghostBtn { pointer-events:auto; cursor:pointer; border-radius:999px; font-family:inherit;
+    background:#fff; color:#5a189a; border:3px solid #c77dff; font-size:17px;
+    font-weight:800; padding:12px 30px; transition:transform .15s; }
+  .ghostBtn:hover { transform:scale(1.05); }
+
+  /* ---------- Touch controls ---------- */
+  #joyBase { position:absolute; width:124px; height:124px; border-radius:50%;
+    border:2.5px solid rgba(255,255,255,.55); background:rgba(20,24,64,.3);
+    display:none; z-index:4; pointer-events:none; }
+  #joyKnob { position:absolute; width:54px; height:54px; border-radius:50%;
+    background:rgba(255,255,255,.85); box-shadow:0 4px 12px rgba(0,0,0,.4);
+    left:35px; top:35px; }
+  #touchBtn { position:absolute; right:26px; bottom:96px; width:78px; height:78px;
+    border-radius:50%; border:3px solid rgba(255,255,255,.7); z-index:4;
+    background:linear-gradient(135deg,#ffb703,#ff6b9d); color:#fff; font-size:26px;
+    font-weight:900; font-family:inherit; display:none; box-shadow:0 8px 20px rgba(0,0,0,.45); }
+  body.touch #touchBtn { display:block; }
+  @media (max-width:760px) {
+    #objective { display:none; }
+    #clockPill { right:128px; }
+    #minimapWrap { width:108px; height:108px; }
+    #hint { display:none; }
+    #titleCard { margin:0 auto; text-align:center; padding:16px 20px; }
+    #titleCard p { margin-left:auto; margin-right:auto; }
+    .badges, .controls { justify-content:center; }
+    #titleScreen { background:linear-gradient(180deg, rgba(18,16,72,.66), rgba(18,16,72,.18) 75%); }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="pill" id="crystalPill"><span class="gem">◆</span><span id="crystalCount">0 / 30</span></div>
+  <div class="pill" id="starPill"><span class="star">★</span><span id="starCount">0 quest stars</span></div>
+  <div class="pill" id="clockPill"><span id="clockIcon">☀</span><span id="clockText">Morning</span></div>
+  <div id="objective"><span id="objText">Explore the isles!</span><small id="objSub"></small></div>
+  <div id="minimapWrap"><canvas id="minimap" width="300" height="300"></canvas></div>
+  <div id="prompt"></div>
+  <div id="toast"></div>
+  <div id="hint"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> sprint &nbsp; <kbd>E</kbd> talk / repair &nbsp; <kbd>N</kbd> day–night &nbsp; <kbd>M</kbd> sound</div>
+  <div id="dialogue">
+    <div id="dlgName">Mira</div>
+    <div id="dlgText"></div>
+    <div id="dlgNext">Press E ▾</div>
+  </div>
+</div>
+
+<div id="joyBase"><div id="joyKnob"></div></div>
+<button id="touchBtn">E</button>
+
+<div class="overlay" id="titleScreen">
+  <div id="titleCard">
+    <div class="kicker">✦ A tiny open-world adventure ✦</div>
+    <h1>Stardust<br>Isles</h1>
+    <p>The lighthouse went dark and 30 stardust crystals scattered across the isles.
+       Explore candy-colored meadows, sakura groves and snowy peaks, help the islanders,
+       then relight the beacon!</p>
+    <div class="badges">
+      <span>◆ 30 crystals</span><span>★ 3 island quests</span>
+      <span>☀ 90-second day &amp; night</span><span>✿ 5 biomes</span>
+    </div>
+    <button class="bigBtn" id="startBtn">▶ &nbsp;Start exploring</button>
+    <div class="controls">
+      <kbd>W A S D</kbd> / arrows — move &nbsp;&nbsp; <kbd>Shift</kbd> — sprint<br>
+      <kbd>E</kbd> — talk &amp; repair &nbsp;&nbsp; <kbd>N</kbd> — day / night &nbsp;&nbsp; <kbd>M</kbd> — sound on/off<br>
+      Touch: drag to walk, tap <b>E</b> to interact
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="winScreen">
+  <div id="winCard">
+    <h2>✨ The beacon shines again! ✨</h2>
+    <p>You repaired the Stardust Lighthouse. Fireworks over the isles —
+       every sailor can find their way home tonight.</p>
+    <div id="winStats">
+      <div><b id="winCrystals">15</b>crystals</div>
+      <div><b id="winStars">0</b>quest stars</div>
+      <div><b id="winTime">0:00</b>adventure time</div>
+    </div>
+    <div class="btnRow">
+      <button class="bigBtn" id="continueBtn">Keep exploring</button>
+      <button class="ghostBtn" id="restartBtn">↺ Play again</button>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================================================================
+   Stardust Isles — a single-file, zero-dependency open-world game.
+   Everything (map, art, music-box sound effects) is generated in
+   code: no images, no fonts, no network. Just open and play.
+   ================================================================ */
+const WORLD = 2400;                 // world is WORLD x WORLD units
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const mini = document.getElementById("minimap");
+const mctx = mini.getContext("2d");
+let VW = 0, VH = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  VW = window.innerWidth; VH = window.innerHeight;
+  canvas.width = Math.round(VW * DPR); canvas.height = Math.round(VH * DPR);
+}
+window.addEventListener("resize", resize); resize();
+
+/* ---------- deterministic RNG + value noise ---------- */
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rng = mulberry32(20261226);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+const smooth = t => t * t * (3 - 2 * t);
+
+const NOISE_N = 64, noiseGrid = new Float32Array(NOISE_N * NOISE_N);
+for (let i = 0; i < noiseGrid.length; i++) noiseGrid[i] = rng();
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = smooth(x - xi), yf = smooth(y - yi);
+  const g = (a, b) => noiseGrid[((b & 63) * NOISE_N) + (a & 63)];
+  return lerp(lerp(g(xi, yi), g(xi + 1, yi), xf),
+              lerp(g(xi, yi + 1), g(xi + 1, yi + 1), xf), yf);
+}
+function fbm(x, y) {
+  return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 9, y * 2.1 + 3) * 0.3
+       + vnoise(x * 4.3 + 17, y * 4.3 + 11) * 0.15;
+}
+
+/* ---------- geography ---------- */
+const LIGHTHOUSE = { x: 1200, y: 1060 };
+const WINDMILL   = { x: 745,  y: 745 };
+const WATERFALL  = { x: 1745, y: 545 };   // cliff top; pool below it
+const SAKURA     = { x: 1870, y: 1620 };
+const SPAWN      = { x: 1200, y: 1330 };
+const LAKES = [ { x: 1780, y: 760, r: 235 }, { x: 585, y: 1830, r: 190 } ];
+
+function elevation(x, y) {
+  const dx = (x - 1200) / 1180, dy = (y - 1200) / 1180;
+  const r = Math.hypot(dx, dy);
+  let e = 1.18 - 1.02 * Math.pow(r, 1.65) + (fbm(x / 460, y / 460) - 0.5) * 0.34;
+  for (const lake of LAKES) {                       // carve the lakes
+    const d = dist(x, y, lake.x, lake.y) / lake.r;
+    if (d < 1.25) e -= 0.62 * Math.max(0, 1 - d * d);
+  }
+  const wf = dist(x, y, WATERFALL.x, WATERFALL.y);  // waterfall cliff stays high
+  if (wf < 190) e += 0.34 * (1 - wf / 190);
+  return e;
+}
+const WATER_LEVEL = 0.40;
+const isWater = (x, y) => elevation(x, y) < WATER_LEVEL;
+
+/* Winding dirt roads connect the landmarks (also drawn as the route). */
+const ROADS = [
+  [SPAWN, { x: 1330, y: 1290 }, { x: 1470, y: 1230 }],                       // to village
+  [SPAWN, { x: 1080, y: 1210 }, { x: 950, y: 1080 }, { x: 830, y: 900 }, WINDMILL],
+  [{ x: 1470, y: 1230 }, { x: 1620, y: 1380 }, { x: 1760, y: 1520 }, SAKURA],
+  [{ x: 1470, y: 1230 }, { x: 1560, y: 1030 }, { x: 1620, y: 820 }, { x: 1665, y: 640 }],
+  [SPAWN, { x: 1050, y: 1470 }, { x: 920, y: 1560 }],
+  [SPAWN, { x: 1200, y: 1180 }, { x: 1200, y: 1125 }],                       // to lighthouse door
+];
+function distToSeg(px, py, a, b) {
+  const vx = b.x - a.x, vy = b.y - a.y;
+  const t = clamp(((px - a.x) * vx + (py - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+  return dist(px, py, a.x + vx * t, a.y + vy * t);
+}
+function roadDist(x, y) {
+  let best = 1e9;
+  for (const road of ROADS)
+    for (let i = 0; i < road.length - 1; i++)
+      best = Math.min(best, distToSeg(x, y, road[i], road[i + 1]));
+  return best;
+}
+
+/* Biome at a point: water / sand / grass / forest / sakura / snow / road */
+function biomeAt(x, y) {
+  const e = elevation(x, y);
+  if (e < WATER_LEVEL - 0.09) return "deep";
+  if (e < WATER_LEVEL) return "shallow";
+  if (roadDist(x, y) < 27) return "road";
+  if (e < WATER_LEVEL + 0.055) return "sand";
+  if (y < 540 && fbm(x / 300 + 40, y / 300) > 0.42) return "snow";
+  if (dist(x, y, SAKURA.x, SAKURA.y) < 355) return "sakura";
+  if (fbm(x / 380 + 80, y / 380 + 30) > 0.60) return "forest";
+  return "grass";
+}
+
+/* Reachability flood-fill so nothing spawns on a cut-off islet. */
+const CELL = 60, GN = WORLD / CELL;
+const reachable = new Uint8Array(GN * GN);
+(function floodFill() {
+  const q = [[Math.floor(SPAWN.x / CELL), Math.floor(SPAWN.y / CELL)]];
+  reachable[q[0][1] * GN + q[0][0]] = 1;
+  while (q.length) {
+    const [cx, cy] = q.pop();
+    for (const [nx, ny] of [[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]]) {
+      if (nx < 0 || ny < 0 || nx >= GN || ny >= GN || reachable[ny * GN + nx]) continue;
+      if (isWater(nx * CELL + CELL / 2, ny * CELL + CELL / 2)) continue;
+      reachable[ny * GN + nx] = 1; q.push([nx, ny]);
+    }
+  }
+})();
+const isReachable = (x, y) =>
+  reachable[clamp(Math.floor(y / CELL), 0, GN - 1) * GN + clamp(Math.floor(x / CELL), 0, GN - 1)] === 1;
+
+/* ---------- pre-rendered terrain + minimap ---------- */
+const TILE = 12;
+const terrainCanvas = document.createElement("canvas");
+terrainCanvas.width = terrainCanvas.height = WORLD;
+const miniTerrain = document.createElement("canvas");
+miniTerrain.width = miniTerrain.height = 300;
+const PALETTE = {
+  deep:    ["#1668b4", "#14609f", "#1a72c2"],
+  shallow: ["#35a7dd", "#2f9cd2", "#45b5e6"],
+  sand:    ["#ffe3a3", "#ffd98c", "#ffecbc"],
+  grass:   ["#6fce62", "#63c457", "#7dd96e", "#5cb84f"],
+  forest:  ["#3f9e4d", "#379145", "#47a856"],
+  sakura:  ["#a8e063", "#ffd1e8", "#b9e784", "#ffc2dd"],
+  snow:    ["#f4faff", "#e8f3fd", "#ffffff"],
+  road:    ["#e8c48a", "#dfb978", "#f0d09c"],
+};
+(function paintTerrain() {
+  const t = terrainCanvas.getContext("2d");
+  const m = miniTerrain.getContext("2d");
+  const trng = mulberry32(777);
+  for (let y = 0; y < WORLD; y += TILE) {
+    for (let x = 0; x < WORLD; x += TILE) {
+      const b = biomeAt(x + TILE / 2, y + TILE / 2);
+      const cols = PALETTE[b];
+      t.fillStyle = cols[Math.floor(trng() * cols.length)];
+      t.fillRect(x, y, TILE + 1, TILE + 1);
+      m.fillStyle = cols[0];                               // minimap (2400 -> 300)
+      m.fillRect(x / 8, y / 8, TILE / 8 + 0.6, TILE / 8 + 0.6);
+      /* speckles: grass blades, petals, snow sparkle, foam */
+      const r = trng();
+      if (b === "grass" || b === "forest") {
+        if (r < 0.30) { t.fillStyle = "rgba(255,255,255,.20)";
+          t.fillRect(x + trng() * 9, y + trng() * 9, 2.4, 2.4); }
+      } else if (b === "sakura" && r < 0.45) {
+        t.fillStyle = "rgba(255,143,171,.55)";
+        t.beginPath(); t.arc(x + trng() * 10, y + trng() * 10, 2.2, 0, 7); t.fill();
+      } else if (b === "shallow" && r < 0.22) {
+        t.fillStyle = "rgba(255,255,255,.5)";
+        t.fillRect(x + trng() * 8, y + trng() * 10, 5, 1.8);
+      } else if (b === "snow" && r < 0.3) {
+        t.fillStyle = "rgba(160,210,255,.6)";
+        t.fillRect(x + trng() * 9, y + trng() * 9, 2.4, 2.4);
+      }
+    }
+  }
+  /* soft foam ring where land meets water */
+  t.strokeStyle = "rgba(255,255,255,.55)"; t.lineWidth = 3;
+  for (let y = TILE; y < WORLD; y += TILE)
+    for (let x = TILE; x < WORLD; x += TILE)
+      if (!isWater(x, y) && (isWater(x - TILE, y) || isWater(x + TILE, y) ||
+                             isWater(x, y - TILE) || isWater(x, y + TILE))) {
+        t.beginPath(); t.arc(x, y, 5, 0, 7); t.stroke();
+      }
+})();
+
+/* ---------- placed objects ---------- */
+const houses = [
+  { x: 1470, y: 1175, w: 96, h: 76, wall: "#fff1d6", roof: "#ff6b6b" },
+  { x: 1605, y: 1290, w: 88, h: 70, wall: "#e3f6ff", roof: "#4d96ff" },
+  { x: 1395, y: 1335, w: 84, h: 68, wall: "#ffe3f1", roof: "#c77dff" },
+  { x: 905,  y: 1515, w: 92, h: 72, wall: "#eaffea", roof: "#06d6a0" },
+  { x: 1015, y: 1625, w: 80, h: 64, wall: "#fff6db", roof: "#ffb703" },
+];
+const colliders = [];   // {x,y,r} circles the player cannot enter
+for (const h of houses) colliders.push({ x: h.x, y: h.y + 6, r: h.w * 0.52 });
+colliders.push({ x: LIGHTHOUSE.x, y: LIGHTHOUSE.y, r: 46 });
+colliders.push({ x: WINDMILL.x, y: WINDMILL.y, r: 42 });
+
+const trees = [];
+(function plantTrees() {
+  let guard = 0;
+  while (trees.length < 245 && guard++ < 9000) {
+    const x = 90 + rng() * (WORLD - 180), y = 90 + rng() * (WORLD - 180);
+    const b = biomeAt(x, y);
+    const want = b === "forest" ? 0.95 : b === "sakura" ? 0.8 : b === "snow" ? 0.55
+               : b === "grass" ? 0.16 : 0;
+    if (rng() > want || !isReachable(x, y) || roadDist(x, y) < 52) continue;
+    if (dist(x, y, SPAWN.x, SPAWN.y) < 130 || dist(x, y, LIGHTHOUSE.x, LIGHTHOUSE.y) < 150) continue;
+    if (houses.some(h => dist(x, y, h.x, h.y) < 105)) continue;
+    if (trees.some(t => dist(x, y, t.x, t.y) < 56)) continue;
+    const kind = b === "sakura" ? "sakura" : b === "snow" ? "pine" : rng() < 0.3 ? "pine" : "leaf";
+    trees.push({ x, y, kind, s: 0.85 + rng() * 0.55, hue: rng() });
+    colliders.push({ x, y: y + 4, r: 11 });
+  }
+})();
+
+const deco = [];        // flowers & rocks (no collision)
+for (let i = 0; i < 520; i++) {
+  const x = 70 + rng() * (WORLD - 140), y = 70 + rng() * (WORLD - 140);
+  const b = biomeAt(x, y);
+  if (b === "deep" || b === "shallow") continue;
+  deco.push({ x, y, kind: rng() < 0.72 ? "flower" : "rock",
+              c: ["#ff8fab", "#ffd93d", "#ffffff", "#c77dff", "#ff9f45"][Math.floor(rng() * 5)],
+              s: 0.7 + rng() * 0.8 });
+}
+
+const crystals = [];
+(function scatterCrystals() {
+  let guard = 0;
+  while (crystals.length < 30 && guard++ < 20000) {
+    const x = 110 + rng() * (WORLD - 220), y = 110 + rng() * (WORLD - 220);
+    if (isWater(x, y) || !isReachable(x, y)) continue;
+    if (dist(x, y, SPAWN.x, SPAWN.y) < 190) continue;
+    if (crystals.some(c => dist(x, y, c.x, c.y) < 165)) continue;
+    if (colliders.some(c => dist(x, y, c.x, c.y) < c.r + 26)) continue;
+    crystals.push({ x, y, got: false, phase: rng() * 6.28 });
+  }
+})();
+
+/* Sakura petals for Sana's quest, sprinkled through the grove. */
+const petals = [];
+for (let i = 0; i < 8; i++) {
+  let x, y, guard = 0;
+  do { const a = rng() * 6.28, r = 60 + rng() * 300;
+       x = SAKURA.x + Math.cos(a) * r; y = SAKURA.y + Math.sin(a) * r; }
+  while ((isWater(x, y) || !isReachable(x, y)) && guard++ < 60);
+  petals.push({ x, y, got: false, phase: rng() * 6.28 });
+}
+</script>
+<script>
+/* ---------- game state ---------- */
+const DAY_LENGTH = 90;               // seconds for a full day + night
+const NEED_CRYSTALS = 15;            // crystals required to repair
+const state = {
+  mode: "title",                     // title | play | win
+  time: 0,                           // seconds since start
+  dayT: 0.30,                        // 0..1 through the day cycle
+  crystals: 0, stars: 0, petals: 0,
+  repaired: false, won: false,
+  visitedWaterfall: false,
+  dialogue: null,                    // { npc, lines, idx }
+  muted: false,
+};
+const player = { x: SPAWN.x, y: SPAWN.y, vx: 0, vy: 0, face: 1, walk: 0, moving: false };
+const camera = { x: SPAWN.x, y: SPAWN.y };
+
+const npcs = [
+  { id: "mira", name: "Mira the Fisher", x: 1335, y: 1375, color: "#ff6b9d",
+    hair: "#7b2d8b", quest: "idle",
+    intro: ["Oh! A new face! I'm Mira. The lighthouse went dark last night and its stardust crystals rained all over the isles!",
+            "Could you gather 5 crystals for me? They glow cyan — you can't miss them. I'll mark your map with a star!"],
+    progress: () => ["Those crystals sing when you pick them up, don't they? " +
+                     Math.max(0, 5 - state.crystals) + " more to go!"],
+    done: ["Five crystals! See how they hum together? Take this quest star — you earned it. ★",
+           "Gather 15 in total, then press E at the lighthouse to relight the beacon!"],
+    check: () => state.crystals >= 5 },
+  { id: "finn", name: "Old Finn", x: 828, y: 838, color: "#4d96ff",
+    hair: "#e8e8e8", quest: "idle",
+    intro: ["Name's Finn. I keep this windmill turning, rain or shine.",
+            "My knees won't carry me east any more. Go see the waterfall for me, would you? Follow the road past the village, then north. Tell me if it still sparkles."],
+    progress: () => ["The waterfall's east, past the village and north up the cliff road. Mind the lake — no swimming in those boots!"],
+    done: ["It still sparkles, eh? Ha! Then the isles are still themselves. Here's a quest star for your trouble. ★"],
+    check: () => state.visitedWaterfall },
+  { id: "sana", name: "Sana the Gardener", x: 1785, y: 1545, color: "#06d6a0",
+    hair: "#233d1f", quest: "idle",
+    intro: ["Welcome to the sakura grove! I'm Sana. The blossom festival is tonight, but the wind scattered my best petals.",
+            "Please collect 3 glowing pink petals here in the grove. They drift near the trees."],
+    progress: () => ["Petals collected: " + state.petals + " of 3. Look for the soft pink glow under the sakura trees!"],
+    done: ["Perfect petals! The festival lanterns will be beautiful tonight. A quest star for you! ★"],
+    check: () => state.petals >= 3 },
+];
+for (const n of npcs) colliders.push({ x: n.x, y: n.y, r: 17 });
+
+/* ---------- procedural audio (WebAudio, no files) ---------- */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+}
+function tone(freq, t0, dur, type, vol, slideTo) {
+  if (!audioCtx || state.muted) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol || 0.16, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const sfx = {
+  pickup() { if (!audioCtx) return; const t = audioCtx.currentTime;
+    [880, 1318, 1760].forEach((f, i) => tone(f, t + i * 0.07, 0.32, "sine", 0.15)); },
+  petal() { if (!audioCtx) return; const t = audioCtx.currentTime;
+    tone(1174, t, 0.25, "triangle", 0.14); tone(1568, t + 0.09, 0.3, "triangle", 0.12); },
+  blip() { if (!audioCtx) return; tone(660 + Math.random() * 160, audioCtx.currentTime, 0.09, "square", 0.045); },
+  quest() { if (!audioCtx) return; const t = audioCtx.currentTime;
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, t + i * 0.11, 0.42, "triangle", 0.16)); },
+  repair() { if (!audioCtx) return; const t = audioCtx.currentTime;
+    [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, t + i * 0.13, 0.7, "sine", 0.17)); },
+  boom() { if (!audioCtx || state.muted) return; const t = audioCtx.currentTime;
+    tone(120, t, 0.55, "sine", 0.30, 38);
+    const len = audioCtx.sampleRate * 0.4;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const g = audioCtx.createGain(); g.gain.value = 0.10;
+    const f = audioCtx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900;
+    src.connect(f).connect(g).connect(audioCtx.destination); src.start(t); },
+};
+
+/* ---------- particles (capped) ---------- */
+const particles = [];
+const MAX_PARTICLES = 650;
+function spawnParticles(x, y, n, colors, speed, life, size, grav, drag) {
+  for (let i = 0; i < n && particles.length < MAX_PARTICLES; i++) {
+    const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.9);
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.35,
+      life: life * (0.6 + Math.random() * 0.7), age: 0,
+      size: size * (0.6 + Math.random() * 0.9),
+      color: colors[Math.floor(Math.random() * colors.length)],
+      grav: grav || 0, drag: drag === undefined ? 1.6 : drag });
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.age += dt;
+    if (p.age >= p.life) { particles.splice(i, 1); continue; }
+    p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= (1 - p.drag * dt); p.vy *= (1 - p.drag * 0.4 * dt);
+  }
+}
+const fireflies = [];
+for (let i = 0; i < 70; i++)
+  fireflies.push({ x: rng() * WORLD, y: rng() * WORLD, ph: rng() * 6.28, sp: 0.4 + rng() * 0.8 });
+
+/* ---------- input ---------- */
+const keys = {};
+let joyVec = { x: 0, y: 0 }, joyId = null, joyOrigin = null;
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+  if (e.repeat) return;
+  keys[k] = true;
+  if (state.mode === "title" && (k === "enter" || k === " ")) startGame();
+  else if (state.mode === "play") {
+    if (k === "e" || k === " ") interact();
+    if (k === "n") toggleDayNight();
+    if (k === "m") toggleMute();
+  }
+});
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+const joyBase = document.getElementById("joyBase");
+const joyKnob = document.getElementById("joyKnob");
+canvas.addEventListener("touchstart", e => {
+  document.body.classList.add("touch");
+  const t = e.changedTouches[0];
+  if (joyId === null && state.mode === "play") {
+    joyId = t.identifier; joyOrigin = { x: t.clientX, y: t.clientY };
+    joyBase.style.display = "block";
+    joyBase.style.left = (t.clientX - 62) + "px";
+    joyBase.style.top = (t.clientY - 62) + "px";
+  }
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener("touchmove", e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier !== joyId) continue;
+    let dx = t.clientX - joyOrigin.x, dy = t.clientY - joyOrigin.y;
+    const m = Math.hypot(dx, dy);
+    if (m > 46) { dx = dx / m * 46; dy = dy / m * 46; }
+    joyKnob.style.left = (35 + dx) + "px"; joyKnob.style.top = (35 + dy) + "px";
+    joyVec = { x: dx / 46, y: dy / 46 };
+  }
+  e.preventDefault();
+}, { passive: false });
+function endTouch(e) {
+  for (const t of e.changedTouches)
+    if (t.identifier === joyId) {
+      joyId = null; joyVec = { x: 0, y: 0 };
+      joyBase.style.display = "none";
+      joyKnob.style.left = "35px"; joyKnob.style.top = "35px";
+    }
+}
+canvas.addEventListener("touchend", endTouch);
+canvas.addEventListener("touchcancel", endTouch);
+document.getElementById("touchBtn").addEventListener("touchstart", e => {
+  e.preventDefault(); if (state.mode === "play") interact();
+}, { passive: false });
+document.getElementById("dialogue").addEventListener("click", () => {
+  if (state.mode === "play" && state.dialogue) interact();
+});
+</script>
+<script>
+/* ---------- HUD helpers ---------- */
+const $ = id => document.getElementById(id);
+let toastTimer = 0;
+function toast(main, sub) {
+  const el = $("toast");
+  el.innerHTML = main + (sub ? "<small>" + sub + "</small>" : "");
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 3400);
+}
+function currentObjective() {
+  if (state.repaired)
+    return { text: "✨ The beacon shines! Free-roam the isles",
+             sub: "Find all 30 crystals and finish every quest", target: LIGHTHOUSE };
+  if (state.crystals >= NEED_CRYSTALS)
+    return { text: "◆ Bring the crystals to the lighthouse — press E to repair!",
+             sub: state.crystals + " / " + NEED_CRYSTALS + " crystals ready", target: LIGHTHOUSE };
+  const active = npcs.find(n => n.quest === "active");
+  if (active) {
+    const hints = {
+      mira: "Collect crystals: " + Math.min(state.crystals, 5) + " / 5 — then return to Mira",
+      finn: state.visitedWaterfall ? "Return to Old Finn at the windmill"
+                                   : "Visit the waterfall (east, past the village, then north)",
+      sana: "Collect glowing petals in the sakura grove: " + Math.min(state.petals, 3) + " / 3",
+    };
+    const targets = { mira: nearestCrystal() || active,
+                      finn: state.visitedWaterfall ? active : { x: 1665, y: 640 },
+                      sana: SAKURA };
+    return { text: "★ " + active.name + "'s quest", sub: hints[active.id],
+             target: targets[active.id] };
+  }
+  const idle = npcs.find(n => n.quest === "idle");
+  if (idle && state.crystals < 3)
+    return { text: "Talk to " + idle.name + " (look for the !)",
+             sub: "Collect ◆ crystals on the way — " + state.crystals + " / " + NEED_CRYSTALS +
+                  " to repair the lighthouse", target: idle };
+  return { text: "◆ Collect stardust crystals: " + state.crystals + " / " + NEED_CRYSTALS,
+           sub: "Then repair the lighthouse at the heart of the isles",
+           target: nearestCrystal() || LIGHTHOUSE };
+}
+function nearestCrystal() {
+  let best = null, bd = 1e9;
+  for (const c of crystals) {
+    if (c.got) continue;
+    const d = dist(player.x, player.y, c.x, c.y);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+function refreshHUD() {
+  $("crystalCount").textContent = state.crystals + " / 30";
+  $("starCount").textContent = state.stars + (state.stars === 1 ? " quest star" : " quest stars");
+  const obj = currentObjective();
+  $("objText").textContent = obj.text;
+  $("objSub").textContent = obj.sub;
+}
+
+/* ---------- dialogue & quests ---------- */
+function openDialogue(npc, lines) {
+  state.dialogue = { npc, lines, idx: 0 };
+  $("dlgName").textContent = npc.name;
+  $("dlgName").style.color = npc.color;
+  $("dlgText").textContent = lines[0];
+  $("dialogue").classList.add("on");
+  sfx.blip();
+}
+function closeDialogue() {
+  state.dialogue = null;
+  $("dialogue").classList.remove("on");
+}
+function talkTo(npc) {
+  if (npc.quest === "idle") {
+    npc.quest = "active";
+    openDialogue(npc, npc.intro);
+    refreshHUD();
+  } else if (npc.quest === "active" && npc.check()) {
+    npc.quest = "done";
+    state.stars++;
+    openDialogue(npc, npc.done);
+    spawnParticles(npc.x, npc.y - 40, 46, ["#ffd93d", "#ff8fab", "#7df3ff", "#ffffff"], 190, 1.1, 4, 260);
+    sfx.quest();
+    toast("★ Quest complete!", npc.name + " gave you a quest star (" + state.stars + " / 3)");
+    refreshHUD();
+  } else if (npc.quest === "active") {
+    openDialogue(npc, npc.progress());
+  } else {
+    const lines = {
+      mira: ["The sea's calm tonight. Thank you for bringing the light back to us."],
+      finn: ["Wind's fair, mill's turning. Life is good, youngster."],
+      sana: ["The grove smells like spring rain. Come back for the festival!"],
+    };
+    openDialogue(npc, lines[npc.id]);
+  }
+}
+function nearestInteractable() {
+  for (const n of npcs)
+    if (dist(player.x, player.y, n.x, n.y) < 78) return { kind: "npc", npc: n };
+  if (dist(player.x, player.y, LIGHTHOUSE.x, LIGHTHOUSE.y) < 105)
+    return { kind: "lighthouse" };
+  return null;
+}
+function interact() {
+  ensureAudio();
+  if (state.dialogue) {
+    const d = state.dialogue;
+    d.idx++;
+    if (d.idx >= d.lines.length) closeDialogue();
+    else { $("dlgText").textContent = d.lines[d.idx]; sfx.blip(); }
+    return;
+  }
+  const target = nearestInteractable();
+  if (!target) return;
+  if (target.kind === "npc") { talkTo(target.npc); return; }
+  /* lighthouse */
+  if (state.repaired) {
+    toast("✨ The beacon shines bright", "The isles are safe — keep exploring!");
+  } else if (state.crystals >= NEED_CRYSTALS) {
+    repairLighthouse();
+  } else {
+    toast("🗼 The lighthouse is dark…",
+          "It needs " + NEED_CRYSTALS + " stardust crystals — you have " + state.crystals);
+    sfx.blip();
+  }
+}
+
+/* ---------- win / fireworks ---------- */
+let fireworkTimer = 0;
+function launchFirework() {
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const x = camera.x + side * (240 + Math.random() * 420);
+  const y = camera.y - 120 - Math.random() * 300;
+  const colors = [["#ffd93d", "#ff9f45"], ["#ff6b9d", "#ffc2dd"],
+                  ["#7df3ff", "#4d96ff"], ["#c77dff", "#ff8fab"],
+                  ["#06d6a0", "#b9fbc0"]][Math.floor(Math.random() * 5)];
+  spawnParticles(x, y, 115, colors.concat(["#ffffff"]), 540, 2.0, 5.4, 170, 0.35);
+  sfx.boom();
+}
+function repairLighthouse() {
+  state.repaired = true;
+  state.dayT = 0.78;                       // dusk, so the beam & fireworks glow
+  sfx.repair();
+  spawnParticles(LIGHTHOUSE.x, LIGHTHOUSE.y - 150, 130,
+    ["#ffd93d", "#7df3ff", "#ffffff", "#ff8fab"], 380, 1.8, 5, 150);
+  for (let i = 0; i < 5; i++) setTimeout(launchFirework, i * 320);
+  fireworkTimer = 6;
+  refreshHUD();
+  if (!state.won) {
+    state.won = true;
+    setTimeout(() => {
+      if (state.mode !== "play") return;
+      state.mode = "win";
+      $("winCrystals").textContent = state.crystals + " / 30";
+      $("winStars").textContent = state.stars + " / 3";
+      const m = Math.floor(state.time / 60), s = Math.floor(state.time % 60);
+      $("winTime").textContent = m + ":" + String(s).padStart(2, "0");
+      $("winScreen").classList.remove("hidden");
+    }, 2600);
+  }
+}
+
+/* ---------- day / night ---------- */
+/* dayT: 0 dawn · 0.25 noon · 0.5 dusk · 0.75 midnight */
+function darkness() {
+  const sun = Math.sin(state.dayT * Math.PI * 2);       // 1 at noon-ish
+  return clamp(0.62 - sun * 0.85, 0, 0.66);
+}
+function toggleDayNight() {
+  const isDay = darkness() < 0.25;
+  state.dayT = isDay ? 0.75 : 0.25;
+  toast(isDay ? "🌙 Night falls over the isles" : "☀ Morning light returns");
+}
+function toggleMute() {
+  state.muted = !state.muted;
+  toast(state.muted ? "🔇 Sound off" : "🔊 Sound on");
+}
+function clockLabel() {
+  const t = state.dayT;
+  if (t < 0.10) return ["🌅", "Dawn"];
+  if (t < 0.38) return ["☀", "Daytime"];
+  if (t < 0.56) return ["🌇", "Dusk"];
+  if (t < 0.90) return ["🌙", "Night"];
+  return ["🌅", "Dawn"];
+}
+
+/* ---------- movement & world update ---------- */
+function tryMove(nx, ny) {
+  /* axis-separated movement so the player slides along shores & walls */
+  const r = 15;
+  const blocked = (x, y) =>
+    x < 46 || y < 46 || x > WORLD - 46 || y > WORLD - 46 ||
+    isWater(x, y + 8) ||
+    colliders.some(c => dist(x, y, c.x, c.y) < c.r + r - 4);
+  if (!blocked(nx, player.y)) player.x = nx;
+  if (!blocked(player.x, ny)) player.y = ny;
+}
+function update(dt) {
+  if (state.mode === "title") {           // slow scenic pan behind the poster
+    const t = performance.now() / 1000;
+    camera.x = LIGHTHOUSE.x + Math.cos(t * 0.07) * 330;
+    camera.y = LIGHTHOUSE.y + 130 + Math.sin(t * 0.07) * 190;
+    state.dayT = 0.27 + Math.sin(t * 0.05) * 0.03;
+    updateParticles(dt);
+    return;
+  }
+  if (state.mode === "win") { updateParticles(dt); updateFireworks(dt); return; }
+
+  state.time += dt;
+  state.dayT = (state.dayT + dt / DAY_LENGTH) % 1;
+
+  let ix = 0, iy = 0;
+  if (keys["a"] || keys["arrowleft"]) ix -= 1;
+  if (keys["d"] || keys["arrowright"]) ix += 1;
+  if (keys["w"] || keys["arrowup"]) iy -= 1;
+  if (keys["s"] || keys["arrowdown"]) iy += 1;
+  ix += joyVec.x; iy += joyVec.y;
+  const mag = Math.hypot(ix, iy);
+  player.moving = mag > 0.12 && !state.dialogue;
+  if (player.moving) {
+    const sprint = keys["shift"] || mag > 0.92 && joyId !== null;
+    const speed = sprint ? 335 : 218;
+    const nx = player.x + (ix / Math.max(mag, 1)) * speed * dt * Math.min(mag, 1);
+    const ny = player.y + (iy / Math.max(mag, 1)) * speed * dt * Math.min(mag, 1);
+    tryMove(nx, ny);
+    if (Math.abs(ix) > 0.1) player.face = ix > 0 ? 1 : -1;
+    player.walk += dt * (sprint ? 13 : 9.5);
+    if (Math.random() < dt * 7)          // footstep sparkles
+      spawnParticles(player.x, player.y + 16, 1, ["#ffffff", "#ffe9a8"], 26, 0.55, 2.6, -30);
+  }
+
+  /* pickups */
+  for (const c of crystals) {
+    if (!c.got && dist(player.x, player.y, c.x, c.y) < 42) {
+      c.got = true; state.crystals++;
+      spawnParticles(c.x, c.y - 14, 30, ["#7df3ff", "#ffffff", "#39d5f0", "#ffd93d"], 210, 0.95, 4, 200);
+      sfx.pickup();
+      const pill = $("crystalPill");
+      pill.classList.remove("pop"); void pill.offsetWidth; pill.classList.add("pop");
+      if (state.crystals === NEED_CRYSTALS)
+        toast("◆ 15 crystals!", "Return to the lighthouse and press E to repair it!");
+      else if (state.crystals === 30)
+        toast("◆◆◆ All 30 crystals found!", "You are a true Stardust Explorer!");
+      refreshHUD();
+    }
+  }
+  for (const p of petals) {
+    if (!p.got && dist(player.x, player.y, p.x, p.y) < 40) {
+      p.got = true; state.petals++;
+      spawnParticles(p.x, p.y - 10, 22, ["#ff8fab", "#ffc2dd", "#ffffff"], 160, 1.0, 4, 120);
+      sfx.petal();
+      toast("✿ Glowing petal " + Math.min(state.petals, 3) + " / 3",
+            state.petals >= 3 ? "Bring them back to Sana in the grove" : "");
+      refreshHUD();
+    }
+  }
+  if (!state.visitedWaterfall && dist(player.x, player.y, 1665, 640) < 185) {
+    state.visitedWaterfall = true;
+    toast("💧 The waterfall sparkles!", "Old Finn will want to hear about this");
+    sfx.quest(); refreshHUD();
+  }
+
+  /* interaction prompt */
+  const target = state.dialogue ? null : nearestInteractable();
+  const prompt = $("prompt");
+  if (target && target.kind === "npc") {
+    prompt.textContent = "E — Talk to " + target.npc.name.split(" ")[0];
+    prompt.classList.add("on");
+  } else if (target && target.kind === "lighthouse" && !state.repaired) {
+    prompt.textContent = state.crystals >= NEED_CRYSTALS
+      ? "E — Repair the lighthouse! ✨"
+      : "E — Lighthouse (" + state.crystals + " / " + NEED_CRYSTALS + " ◆)";
+    prompt.classList.add("on");
+  } else prompt.classList.remove("on");
+
+  /* camera follows, clamped to the world */
+  const view = viewSize();
+  camera.x = lerp(camera.x, clamp(player.x, view.w / 2 - 160, WORLD - view.w / 2 + 160), 1 - Math.pow(0.0015, dt));
+  camera.y = lerp(camera.y, clamp(player.y, view.h / 2 - 160, WORLD - view.h / 2 + 160), 1 - Math.pow(0.0015, dt));
+
+  updateParticles(dt);
+  updateFireworks(dt);
+  const [icon, label] = clockLabel();
+  $("clockIcon").textContent = icon; $("clockText").textContent = label;
+}
+function updateFireworks(dt) {
+  if (fireworkTimer > 0) {
+    fireworkTimer -= dt;
+    if (Math.random() < dt * 2.4) launchFirework();
+  }
+}
+function viewSize() {
+  const scale = clamp(Math.min(VW, VH) / 760, 0.62, 1.25);
+  return { w: VW / scale, h: VH / scale, scale };
+}
+</script>
+<script>
+/* ---------- drawing ---------- */
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function ellipse(c, x, y, rx, ry, color) {
+  c.fillStyle = color; c.beginPath();
+  c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+}
+
+function drawTree(t, now) {
+  const sway = Math.sin(now * 1.1 + t.x * 0.02) * 2.2;
+  ellipse(ctx, t.x + 7, t.y + 12, 30 * t.s, 10 * t.s, "rgba(20,70,30,.28)");
+  ctx.fillStyle = "#8a5a33";
+  ctx.fillRect(t.x - 4.5 * t.s, t.y - 16 * t.s, 9 * t.s, 30 * t.s);
+  if (t.kind === "pine") {
+    const greens = ["#1e7a46", "#27894f", "#35a35c"];
+    for (let i = 0; i < 3; i++) {
+      const w = (40 - i * 9) * t.s, y = t.y - (18 + i * 24) * t.s;
+      ctx.fillStyle = greens[i];
+      ctx.beginPath();
+      ctx.moveTo(t.x - w + sway * i * 0.4, y);
+      ctx.lineTo(t.x + w + sway * i * 0.4, y);
+      ctx.lineTo(t.x + sway * (i + 1) * 0.4, y - 34 * t.s);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(255,255,255,.85)";       // snowy cap
+    ctx.beginPath(); ctx.arc(t.x + sway * 1.2, t.y - 96 * t.s, 7 * t.s, 0, 7); ctx.fill();
+  } else {
+    const cols = t.kind === "sakura"
+      ? ["#ff8fab", "#ffb3c9", "#ffc9da"]
+      : [t.hue < 0.5 ? "#2f9e44" : "#37b24d", "#40c057", "#69db7c"];
+    const blobs = [[0, -52, 34], [-26, -36, 25], [26, -36, 25], [0, -30, 28]];
+    blobs.forEach(([bx, by, br], i) => {
+      ctx.fillStyle = cols[i % 3];
+      ctx.beginPath();
+      ctx.arc(t.x + bx * t.s + sway, t.y + by * t.s, br * t.s, 0, 7);
+      ctx.fill();
+    });
+    ctx.fillStyle = "rgba(255,255,255,.16)";
+    ctx.beginPath(); ctx.arc(t.x - 12 * t.s + sway, t.y - 62 * t.s, 9 * t.s, 0, 7); ctx.fill();
+    if (t.kind === "sakura") {                     // drifting petals
+      ctx.fillStyle = "rgba(255,194,221,.9)";
+      for (let i = 0; i < 3; i++) {
+        const px = t.x + Math.sin(now * 0.9 + t.x + i * 2.1) * 34;
+        const py = t.y - 20 + ((now * 17 + i * 23 + t.y) % 52);
+        ctx.beginPath(); ctx.ellipse(px, py, 4.5, 3, now + i, 0, 7); ctx.fill();
+      }
+    }
+  }
+}
+
+function drawHouse(h, dark) {
+  const x = h.x - h.w / 2, y = h.y - h.h / 2;
+  ellipse(ctx, h.x + 8, h.y + h.h / 2 + 8, h.w * 0.62, 14, "rgba(20,50,20,.25)");
+  ctx.fillStyle = h.wall; roundRect(ctx, x, y + 16, h.w, h.h - 12, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(90,60,30,.35)"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = h.roof;                          // candy roof
+  ctx.beginPath();
+  ctx.moveTo(x - 11, y + 24); ctx.lineTo(h.x, y - 34); ctx.lineTo(x + h.w + 11, y + 24);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.28)";
+  ctx.beginPath();
+  ctx.moveTo(x - 11, y + 24); ctx.lineTo(h.x, y - 34); ctx.lineTo(h.x, y + 24);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#9a9a9a"; ctx.fillRect(h.x + h.w * 0.24, y - 26, 13, 26);  // chimney
+  ctx.fillStyle = "#7a4a21";                       // door
+  roundRect(ctx, h.x - 11, y + h.h - 36, 22, 40, 9); ctx.fill();
+  ctx.fillStyle = "#ffd93d";
+  ctx.beginPath(); ctx.arc(h.x + 6, y + h.h - 17, 2.6, 0, 7); ctx.fill();
+  for (const wx of [x + 13, x + h.w - 31]) {       // windows glow at night
+    ctx.fillStyle = dark > 0.22 ? "#ffe27a" : "#bfe9ff";
+    roundRect(ctx, wx, y + 34, 18, 18, 4); ctx.fill();
+    ctx.strokeStyle = "#8a5a33"; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(wx + 9, y + 34); ctx.lineTo(wx + 9, y + 52);
+    ctx.moveTo(wx, y + 43); ctx.lineTo(wx + 18, y + 43); ctx.stroke();
+  }
+}
+
+function drawWindmill(now) {
+  const { x, y } = WINDMILL;
+  ellipse(ctx, x + 10, y + 52, 62, 16, "rgba(20,50,20,.28)");
+  ctx.fillStyle = "#fff6e5";                       // tapered tower
+  ctx.beginPath();
+  ctx.moveTo(x - 40, y + 54); ctx.lineTo(x - 24, y - 78);
+  ctx.lineTo(x + 24, y - 78); ctx.lineTo(x + 40, y + 54);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(120,80,40,.4)"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#ff9f45";
+  ctx.beginPath(); ctx.moveTo(x - 33, y - 76); ctx.lineTo(x, y - 118);
+  ctx.lineTo(x + 33, y - 76); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#7a4a21";
+  roundRect(ctx, x - 12, y + 14, 24, 40, 10); ctx.fill();
+  ctx.fillStyle = "#bfe9ff"; roundRect(ctx, x - 10, y - 48, 20, 20, 5); ctx.fill();
+  /* four sails, always turning */
+  const hubY = y - 88, ang = now * 0.85;
+  ctx.save(); ctx.translate(x, hubY); ctx.rotate(ang);
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.strokeStyle = "#8a5a33"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -86); ctx.stroke();
+    ctx.fillStyle = "rgba(255,251,240,.95)";
+    ctx.beginPath();
+    ctx.moveTo(2, -84); ctx.lineTo(30, -70); ctx.lineTo(30, -26); ctx.lineTo(2, -14);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(160,110,60,.55)"; ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = "#e07a1f";
+  ctx.beginPath(); ctx.arc(x, hubY, 9, 0, 7); ctx.fill();
+}
+
+function drawLighthouse(now, dark) {
+  const { x, y } = LIGHTHOUSE;
+  ellipse(ctx, x + 10, y + 58, 76, 18, "rgba(20,50,20,.30)");
+  /* rocky plinth + striped tower */
+  ctx.fillStyle = "#9aa5b1";
+  ctx.beginPath(); ctx.ellipse(x, y + 48, 58, 22, 0, 0, 7); ctx.fill();
+  const stripes = ["#ffffff", "#ff4757", "#ffffff", "#ff4757", "#ffffff"];
+  for (let i = 0; i < 5; i++) {
+    const ty = y + 52 - i * 34, wTop = 27 - i * 2.6, wBot = 30 - i * 2.6;
+    ctx.fillStyle = stripes[i];
+    ctx.beginPath();
+    ctx.moveTo(x - wBot, ty); ctx.lineTo(x - wTop, ty - 34);
+    ctx.lineTo(x + wTop, ty - 34); ctx.lineTo(x + wBot, ty);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = "#3d348b";                       // gallery + lamp room
+  ctx.fillRect(x - 30, y - 126, 60, 10);
+  const lit = state.repaired || dark > 0.3;
+  ctx.fillStyle = lit ? "#ffe27a" : "#cfe6ff";
+  roundRect(ctx, x - 19, y - 158, 38, 34, 6); ctx.fill();
+  ctx.strokeStyle = "#3d348b"; ctx.lineWidth = 3.4; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y - 158); ctx.lineTo(x, y - 124); ctx.stroke();
+  ctx.fillStyle = "#ff4757";                       // cap
+  ctx.beginPath(); ctx.moveTo(x - 26, y - 156); ctx.lineTo(x, y - 190);
+  ctx.lineTo(x + 26, y - 156); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#7a4a21";                       // door
+  roundRect(ctx, x - 11, y + 12, 22, 40, 10); ctx.fill();
+  if (lit) {                                       // halo + rotating beam
+    const pulse = 0.75 + Math.sin(now * 2.4) * 0.25;
+    const glow = ctx.createRadialGradient(x, y - 141, 4, x, y - 141, 120 * pulse);
+    glow.addColorStop(0, "rgba(255,226,122,.85)");
+    glow.addColorStop(1, "rgba(255,226,122,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y - 141, 120 * pulse, 0, 7); ctx.fill();
+    if (dark > 0.12 || state.repaired) {
+      const ba = now * 0.55;
+      for (const dir of [0, Math.PI]) {
+        const a = ba + dir;
+        const grad = ctx.createLinearGradient(x, y - 141,
+          x + Math.cos(a) * 620, y - 141 + Math.sin(a) * 620);
+        grad.addColorStop(0, "rgba(255,240,170," + (0.34 * Math.max(dark, 0.35)) + ")");
+        grad.addColorStop(1, "rgba(255,240,170,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 141);
+        ctx.lineTo(x + Math.cos(a - 0.10) * 620, y - 141 + Math.sin(a - 0.10) * 620);
+        ctx.lineTo(x + Math.cos(a + 0.10) * 620, y - 141 + Math.sin(a + 0.10) * 620);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+}
+
+function drawWaterfall(now) {
+  const { x, y } = WATERFALL;
+  /* cliff */
+  ctx.fillStyle = "#8d99ae";
+  ctx.beginPath();
+  ctx.moveTo(x - 105, y + 130); ctx.lineTo(x - 78, y - 58);
+  ctx.lineTo(x + 82, y - 66); ctx.lineTo(x + 112, y + 130);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#a8b4c4";
+  ctx.beginPath();
+  ctx.moveTo(x - 78, y - 58); ctx.lineTo(x + 82, y - 66);
+  ctx.lineTo(x + 60, y - 30); ctx.lineTo(x - 55, y - 24);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#57cc99";                       // grassy lip
+  ctx.beginPath(); ctx.ellipse(x, y - 62, 86, 17, 0, 0, 7); ctx.fill();
+  /* falling water: layered animated streaks */
+  const fall = ctx.createLinearGradient(x, y - 58, x, y + 150);
+  fall.addColorStop(0, "rgba(190,240,255,.95)");
+  fall.addColorStop(1, "rgba(70,170,235,.92)");
+  ctx.fillStyle = fall;
+  roundRect(ctx, x - 34, y - 58, 68, 208, 26); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3.4;
+  for (let i = 0; i < 5; i++) {
+    const sx = x - 24 + i * 12;
+    const off = (now * 260 + i * 47) % 190;
+    ctx.beginPath(); ctx.moveTo(sx, y - 46 + off);
+    ctx.lineTo(sx, y - 16 + off); ctx.stroke();
+  }
+  /* foam + rainbow mist */
+  ellipse(ctx, x, y + 152, 74, 20, "rgba(255,255,255,.9)");
+  ellipse(ctx, x - 30, y + 140, 40, 14, "rgba(255,255,255,.75)");
+  ellipse(ctx, x + 34, y + 142, 44, 15, "rgba(255,255,255,.75)");
+  const rainbow = ["rgba(255,107,107,.35)", "rgba(255,217,61,.35)", "rgba(107,203,119,.35)"];
+  rainbow.forEach((c, i) => {
+    ctx.strokeStyle = c; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(x, y + 148, 96 + i * 9, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+  });
+}
+
+function drawCrystal(c, now, dark) {
+  const bob = Math.sin(now * 2.2 + c.phase) * 6;
+  const y = c.y - 16 + bob;
+  ellipse(ctx, c.x, c.y + 10, 17, 6, "rgba(10,60,90,.30)");
+  const glowR = 44 + dark * 46 + Math.sin(now * 3 + c.phase) * 6;
+  const glow = ctx.createRadialGradient(c.x, y, 2, c.x, y, glowR);
+  glow.addColorStop(0, "rgba(125,243,255," + (0.55 + dark * 0.4) + ")");
+  glow.addColorStop(1, "rgba(125,243,255,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(c.x, y, glowR, 0, 7); ctx.fill();
+  /* faceted gem */
+  ctx.fillStyle = "#39d5f0";
+  ctx.beginPath();
+  ctx.moveTo(c.x, y - 24); ctx.lineTo(c.x + 13, y - 4);
+  ctx.lineTo(c.x, y + 22); ctx.lineTo(c.x - 13, y - 4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#a5f3fc";
+  ctx.beginPath();
+  ctx.moveTo(c.x, y - 24); ctx.lineTo(c.x + 13, y - 4); ctx.lineTo(c.x, y - 4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(c.x - 4, y - 11, 3.4, 0, 7); ctx.fill();
+  /* orbiting sparkle */
+  const sa = now * 2.6 + c.phase;
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.beginPath();
+  ctx.arc(c.x + Math.cos(sa) * 24, y + Math.sin(sa) * 13, 2.6, 0, 7); ctx.fill();
+}
+
+function drawCharacter(x, y, opts, now) {
+  const { color, hair, face, walk, moving, hat } = opts;
+  const bob = moving ? Math.abs(Math.sin(walk)) * 4.5 : Math.sin(now * 2 + x) * 1.4;
+  ellipse(ctx, x, y + 19, 17, 6.5, "rgba(20,50,20,.32)");
+  const legSwing = moving ? Math.sin(walk) * 8 : 0;
+  ctx.fillStyle = "#3d348b";                       // legs / boots
+  roundRect(ctx, x - 10 + legSwing * 0.5, y + 6 - Math.max(0, legSwing) * 0.35, 8, 14, 3.5); ctx.fill();
+  roundRect(ctx, x + 2 - legSwing * 0.5, y + 6 - Math.max(0, -legSwing) * 0.35, 8, 14, 3.5); ctx.fill();
+  ctx.fillStyle = color;                           // tunic body
+  roundRect(ctx, x - 14, y - 18 - bob, 28, 29, 11); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.30)";
+  roundRect(ctx, x - 14, y - 18 - bob, 28, 10, 5); ctx.fill();
+  ctx.fillStyle = "#ffd93d";                       // belt buckle
+  ctx.fillRect(x - 4, y + 2 - bob, 8, 6);
+  const armSwing = moving ? Math.sin(walk) * 6 : Math.sin(now * 2 + x) * 2;
+  ctx.fillStyle = color;                           // arms
+  roundRect(ctx, x - 20, y - 14 - bob + armSwing * 0.5, 8, 18, 4); ctx.fill();
+  roundRect(ctx, x + 12, y - 14 - bob - armSwing * 0.5, 8, 18, 4); ctx.fill();
+  ctx.fillStyle = "#ffcf9f";                       // hands
+  ctx.beginPath(); ctx.arc(x - 16, y + 5 - bob + armSwing * 0.5, 4.4, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 16, y + 5 - bob - armSwing * 0.5, 4.4, 0, 7); ctx.fill();
+  ctx.fillStyle = "#ffdcb5";                       // head
+  ctx.beginPath(); ctx.arc(x, y - 31 - bob, 14.5, 0, 7); ctx.fill();
+  ctx.fillStyle = hair;                            // hair cap
+  ctx.beginPath(); ctx.arc(x, y - 35 - bob, 14.5, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+  ctx.beginPath(); ctx.arc(x - 12, y - 30 - bob, 5.5, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 12, y - 30 - bob, 5.5, 0, 7); ctx.fill();
+  if (hat) {                                       // explorer hat
+    ctx.fillStyle = "#ffb703";
+    ctx.beginPath(); ctx.ellipse(x, y - 42 - bob, 19, 5.5, 0, 0, 7); ctx.fill();
+    roundRect(ctx, x - 11, y - 56 - bob, 22, 15, 6); ctx.fill();
+    ctx.fillStyle = "#ff6b9d"; ctx.fillRect(x - 11, y - 46 - bob, 22, 5);
+  }
+  ctx.fillStyle = "#26223f";                       // eyes look toward facing
+  ctx.beginPath(); ctx.arc(x - 5 + face * 2.4, y - 30 - bob, 2.1, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 5 + face * 2.4, y - 30 - bob, 2.1, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,140,160,.65)";         // cheeks
+  ctx.beginPath(); ctx.arc(x - 9, y - 25 - bob, 3.4, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 9, y - 25 - bob, 3.4, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#b3543f"; ctx.lineWidth = 1.8;  // smile
+  ctx.beginPath(); ctx.arc(x + face * 1.5, y - 26 - bob, 4.6, 0.25, Math.PI - 0.25); ctx.stroke();
+}
+
+function drawNPC(n, now) {
+  drawCharacter(n.x, n.y, { color: n.color, hair: n.hair, face: 1,
+    walk: 0, moving: false, hat: n.id === "finn" }, now);
+  /* name plate */
+  ctx.font = "700 14px 'Trebuchet MS', sans-serif";
+  ctx.textAlign = "center";
+  const label = n.name.split(" ")[0] === "Old" ? "Old Finn" : n.name.split(" ")[0];
+  const w = ctx.measureText(label).width + 18;
+  ctx.fillStyle = "rgba(20,24,64,.62)";
+  roundRect(ctx, n.x - w / 2, n.y - 82, w, 21, 10); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.fillText(label, n.x, n.y - 67);
+  if (n.quest !== "done") {                        // bouncing "!" / "?"
+    const ready = n.quest === "active" && n.check();
+    const by = n.y - 108 + Math.sin(now * 3.4 + n.x) * 5;
+    ctx.fillStyle = ready ? "#06d6a0" : "#ffd93d";
+    ctx.beginPath(); ctx.arc(n.x, by, 13.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.fillStyle = ready ? "#fff" : "#7a4d00";
+    ctx.font = "900 19px 'Trebuchet MS', sans-serif";
+    ctx.fillText(ready ? "✓" : "!", n.x, by + 7);
+  }
+}
+</script>
+<script>
+function render(now) {
+  const view = viewSize();
+  const dark = darkness();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  /* sea beyond the map edge */
+  const sea = ctx.createLinearGradient(0, 0, 0, VH);
+  sea.addColorStop(0, dark > 0.3 ? "#0d2c5c" : "#1b7fc4");
+  sea.addColorStop(1, dark > 0.3 ? "#123a6d" : "#35a7dd");
+  ctx.fillStyle = sea; ctx.fillRect(0, 0, VW, VH);
+
+  ctx.save();
+  ctx.scale(view.scale, view.scale);
+  ctx.translate(view.w / 2 - camera.x, view.h / 2 - camera.y);
+  const vx0 = camera.x - view.w / 2 - 90, vy0 = camera.y - view.h / 2 - 120;
+  const vx1 = camera.x + view.w / 2 + 90, vy1 = camera.y + view.h / 2 + 120;
+  const visible = (x, y, m) => x > vx0 - (m || 0) && x < vx1 + (m || 0) &&
+                               y > vy0 - (m || 0) && y < vy1 + (m || 0);
+
+  ctx.drawImage(terrainCanvas, 0, 0);
+
+  /* animated sparkles on the water */
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  for (let i = 0; i < 46; i++) {
+    const sx = vx0 + ((i * 373.7 + Math.floor(now * 2) * 61) % Math.max(1, vx1 - vx0));
+    const sy = vy0 + ((i * 229.3) % Math.max(1, vy1 - vy0));
+    if (isWater(sx, sy) && Math.sin(now * 3 + i * 1.7) > 0.25)
+      ctx.fillRect(sx, sy, 9, 2.2);
+  }
+
+  for (const d of deco) {
+    if (!visible(d.x, d.y, 20)) continue;
+    if (d.kind === "flower") {
+      ctx.fillStyle = d.c;
+      for (let p = 0; p < 5; p++) {
+        const a = p / 5 * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(d.x + Math.cos(a) * 3.6 * d.s, d.y + Math.sin(a) * 3.6 * d.s, 3 * d.s, 0, 7);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#fff3b0";
+      ctx.beginPath(); ctx.arc(d.x, d.y, 2.4 * d.s, 0, 7); ctx.fill();
+    } else {
+      ellipse(ctx, d.x, d.y, 11 * d.s, 8 * d.s, "#a8b4c4");
+      ellipse(ctx, d.x - 3 * d.s, d.y - 3 * d.s, 6.5 * d.s, 4.5 * d.s, "#c3cedd");
+    }
+  }
+
+  /* depth-sorted scene: landmarks, trees, crystals, people */
+  const scene = [];
+  for (const h of houses) scene.push({ y: h.y + 40, draw: () => drawHouse(h, dark) });
+  scene.push({ y: WINDMILL.y + 56, draw: () => drawWindmill(now) });
+  scene.push({ y: LIGHTHOUSE.y + 60, draw: () => drawLighthouse(now, dark) });
+  scene.push({ y: WATERFALL.y + 160, draw: () => drawWaterfall(now) });
+  for (const t of trees) if (visible(t.x, t.y, 90)) scene.push({ y: t.y + 12, draw: () => drawTree(t, now) });
+  for (const c of crystals) if (!c.got && visible(c.x, c.y, 80))
+    scene.push({ y: c.y + 12, draw: () => drawCrystal(c, now, dark) });
+  for (const p of petals) if (!p.got && visible(p.x, p.y, 60))
+    scene.push({ y: p.y + 8, draw: () => {
+      const bob = Math.sin(now * 2.6 + p.phase) * 4;
+      const glow = ctx.createRadialGradient(p.x, p.y - 8 + bob, 2, p.x, p.y - 8 + bob, 40);
+      glow.addColorStop(0, "rgba(255,143,171,.75)"); glow.addColorStop(1, "rgba(255,143,171,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(p.x, p.y - 8 + bob, 40, 0, 7); ctx.fill();
+      ctx.fillStyle = "#ff8fab";
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2 + now * 0.8;
+        ctx.beginPath();
+        ctx.ellipse(p.x + Math.cos(a) * 7, p.y - 8 + bob + Math.sin(a) * 7, 7, 4.4, a, 0, 7);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#fff3b0";
+      ctx.beginPath(); ctx.arc(p.x, p.y - 8 + bob, 4, 0, 7); ctx.fill();
+    }});
+  for (const n of npcs) scene.push({ y: n.y + 20, draw: () => drawNPC(n, now) });
+  if (state.mode !== "title")
+    scene.push({ y: player.y + 20, draw: () => drawCharacter(player.x, player.y,
+      { color: "#ff5964", hair: "#4a2c14", face: player.face,
+        walk: player.walk, moving: player.moving, hat: true }, now) });
+  scene.sort((a, b) => a.y - b.y);
+  for (const item of scene) item.draw();
+
+  /* night: deep-blue wash, stars, fireflies, warm glows */
+  if (dark > 0.02) {
+    ctx.fillStyle = "rgba(16,18,74," + (dark * 0.82) + ")";
+    ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+    ctx.fillStyle = "rgba(255,255,255," + dark * 0.9 + ")";
+    for (let i = 0; i < 90; i++) {
+      const sx = vx0 + ((i * 331.7) % Math.max(1, vx1 - vx0));
+      const sy = vy0 + ((i * 197.3) % Math.max(1, vy1 - vy0));
+      if (Math.sin(now * 2 + i * 2.3) > -0.2) ctx.fillRect(sx, sy, 2.2, 2.2);
+    }
+    /* moon */
+    const mx = camera.x + view.w * 0.34, my = camera.y - view.h * 0.36;
+    const mg = ctx.createRadialGradient(mx, my, 6, mx, my, 90);
+    mg.addColorStop(0, "rgba(255,246,200," + dark + ")");
+    mg.addColorStop(1, "rgba(255,246,200,0)");
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, 90, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff6c8";
+    ctx.beginPath(); ctx.arc(mx, my, 30, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(230,205,140,.8)";          // craters
+    for (const [cx, cy, cr] of [[-9, -6, 6], [8, 9, 7.5], [11, -12, 4.5], [-4, 13, 4]]) {
+      ctx.beginPath(); ctx.arc(mx + cx, my + cy, cr, 0, 7); ctx.fill();
+    }
+    /* fireflies drift and blink */
+    for (const f of fireflies) {
+      const fx = f.x + Math.sin(now * f.sp + f.ph) * 46;
+      const fy = f.y + Math.cos(now * f.sp * 0.8 + f.ph) * 34;
+      if (!visible(fx, fy, 30)) continue;
+      const blink = Math.max(0, Math.sin(now * 2.2 + f.ph * 3));
+      if (blink < 0.25) continue;
+      const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, 17);
+      fg.addColorStop(0, "rgba(255,240,150," + blink * dark + ")");
+      fg.addColorStop(1, "rgba(255,240,150,0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(fx, fy, 17, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,250,190," + blink + ")";
+      ctx.beginPath(); ctx.arc(fx, fy, 2.4, 0, 7); ctx.fill();
+    }
+    /* re-light the lighthouse beam over the night wash */
+    if (state.repaired || dark > 0.3) drawLighthouseBeam(now, dark);
+  }
+  /* dusk / dawn warm tint */
+  const warm = clamp(1 - Math.abs(Math.sin(state.dayT * Math.PI * 2)) * 2.4, 0, 1);
+  if (warm > 0.03 && dark < 0.6) {
+    ctx.fillStyle = "rgba(255,140,66," + warm * 0.14 + ")";
+    ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+  }
+  /* particles draw last so pickups & fireworks glow through the night */
+  for (const p of particles) {
+    ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  /* soft vignette */
+  const vg = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.52,
+                                      VW / 2, VH / 2, Math.max(VW, VH) * 0.78);
+  vg.addColorStop(0, "rgba(10,10,50,0)"); vg.addColorStop(1, "rgba(10,10,50,.26)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+
+  if (state.mode !== "title") drawMinimap(now);
+}
+
+function drawLighthouseBeam(now, dark) {
+  const { x, y } = LIGHTHOUSE;
+  const ba = now * 0.55;
+  for (const dir of [0, Math.PI]) {
+    const a = ba + dir;
+    const grad = ctx.createLinearGradient(x, y - 141,
+      x + Math.cos(a) * 640, y - 141 + Math.sin(a) * 640);
+    grad.addColorStop(0, "rgba(255,240,170," + 0.30 * Math.max(dark, 0.3) + ")");
+    grad.addColorStop(1, "rgba(255,240,170,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 141);
+    ctx.lineTo(x + Math.cos(a - 0.10) * 640, y - 141 + Math.sin(a - 0.10) * 640);
+    ctx.lineTo(x + Math.cos(a + 0.10) * 640, y - 141 + Math.sin(a + 0.10) * 640);
+    ctx.closePath(); ctx.fill();
+  }
+  const glow = ctx.createRadialGradient(x, y - 141, 4, x, y - 141, 130);
+  glow.addColorStop(0, "rgba(255,226,122,.9)");
+  glow.addColorStop(1, "rgba(255,226,122,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y - 141, 130, 0, 7); ctx.fill();
+}
+
+function drawMinimap(now) {
+  const S = 300, k = S / WORLD;
+  mctx.clearRect(0, 0, S, S);
+  mctx.drawImage(miniTerrain, 0, 0);
+  /* dotted route to the current objective */
+  const target = currentObjective().target;
+  if (target) {
+    mctx.strokeStyle = "rgba(255,255,255,.95)";
+    mctx.lineWidth = 3.4; mctx.setLineDash([1, 9]); mctx.lineCap = "round";
+    mctx.beginPath();
+    mctx.moveTo(player.x * k, player.y * k);
+    mctx.lineTo(target.x * k, target.y * k);
+    mctx.stroke(); mctx.setLineDash([]);
+    const pulse = 7 + Math.sin(now * 4) * 2.4;
+    mctx.strokeStyle = "#ffd93d"; mctx.lineWidth = 3;
+    mctx.beginPath(); mctx.arc(target.x * k, target.y * k, pulse, 0, 7); mctx.stroke();
+  }
+  for (const c of crystals) {
+    if (c.got) continue;
+    mctx.fillStyle = "rgba(125,243,255,.9)";
+    mctx.beginPath(); mctx.arc(c.x * k, c.y * k, 3, 0, 7); mctx.fill();
+  }
+  for (const [p, c] of [[WINDMILL, "#ff9f45"], [WATERFALL, "#7df3ff"], [SAKURA, "#ff8fab"]]) {
+    mctx.fillStyle = c;
+    mctx.beginPath(); mctx.arc(p.x * k, p.y * k, 6, 0, 7); mctx.fill();
+    mctx.strokeStyle = "#fff"; mctx.lineWidth = 2.2; mctx.stroke();
+  }
+  mctx.fillStyle = "#ff4757";
+  mctx.beginPath(); mctx.arc(LIGHTHOUSE.x * k, LIGHTHOUSE.y * k, 7, 0, 7); mctx.fill();
+  mctx.strokeStyle = "#fff"; mctx.lineWidth = 2.6; mctx.stroke();
+  for (const n of npcs) {
+    if (n.quest === "done") continue;
+    mctx.fillStyle = "#ffd93d";
+    mctx.beginPath(); mctx.arc(n.x * k, n.y * k, 6, 0, 7); mctx.fill();
+    mctx.fillStyle = "#7a4d00"; mctx.font = "900 10px sans-serif";
+    mctx.fillText("!", n.x * k, n.y * k + 3.5);
+  }
+  /* player arrow */
+  mctx.save();
+  mctx.translate(player.x * k, player.y * k);
+  mctx.rotate(player.face > 0 ? Math.PI / 2 : -Math.PI / 2);
+  mctx.fillStyle = "#ffffff";
+  mctx.beginPath();
+  mctx.moveTo(0, -10); mctx.lineTo(7, 8); mctx.lineTo(0, 3.6); mctx.lineTo(-7, 8);
+  mctx.closePath(); mctx.fill();
+  mctx.strokeStyle = "#3d348b"; mctx.lineWidth = 2; mctx.stroke();
+  mctx.restore();
+}
+
+/* ---------- boot / flow ---------- */
+function startGame() {
+  if (state.mode !== "title") return;
+  ensureAudio();
+  state.mode = "play";
+  state.dayT = 0.27;
+  camera.x = player.x; camera.y = player.y;
+  $("titleScreen").classList.add("hidden");
+  $("hud").classList.add("on");
+  refreshHUD();
+  toast("🌴 Welcome to Stardust Isles!",
+        "Talk to Mira nearby, then hunt for ◆ crystals");
+  sfx.quest();
+}
+$("startBtn").addEventListener("click", startGame);
+$("continueBtn").addEventListener("click", () => {
+  $("winScreen").classList.add("hidden");
+  state.mode = "play";
+  fireworkTimer = Math.max(fireworkTimer, 4);
+  refreshHUD();
+});
+$("restartBtn").addEventListener("click", () => location.reload());
+
+let lastTs = performance.now();
+function frame(ts) {
+  const dt = clamp((ts - lastTs) / 1000, 0, 0.05);
+  lastTs = ts;
+  update(dt);
+  render(ts / 1000);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* Screenshot / demo presets: ?shot=title|day|night|dialogue|win
+   Positions the camera & state so each scene can be captured. */
+(function shotPreset() {
+  const shot = new URLSearchParams(location.search).get("shot");
+  if (!shot || shot === "title") return;
+  startGame();
+  $("toast").classList.remove("on");      // keep demo frames clean
+  const place = (x, y, dayT) => {
+    player.x = x; player.y = y; camera.x = x; camera.y = y; state.dayT = dayT;
+  };
+  if (shot === "day") {                    // lighthouse + village + road + crystals
+    place(1310, 1168, 0.27);
+    state.crystals = 7; state.stars = 1; npcs[0].quest = "done";
+  } else if (shot === "night") {           // glowing beacon, fireflies, moon
+    state.repaired = true;
+    place(1115, 1180, 0.75);
+    state.crystals = 18; state.stars = 2;
+  } else if (shot === "dialogue") {        // talking to Mira by the village road
+    place(1292, 1362, 0.30);
+    state.crystals = 4;
+    talkTo(npcs[0]);
+  } else if (shot === "win") {             // fireworks over the repaired lighthouse
+    place(1200, 1300, 0.72);
+    state.crystals = 21; state.stars = 3; state.time = 754;
+    state.repaired = true; state.won = true;
+    fireworkTimer = 30;
+    for (let i = 0; i < 12; i++) setTimeout(launchFirework, 250 + i * 300);
+    $("winCrystals").textContent = "21 / 30";
+    $("winStars").textContent = "3 / 3";
+    $("winTime").textContent = "12:34";
+    setTimeout(() => { state.mode = "win";
+      $("winScreen").classList.remove("hidden"); }, 1500);
+  }
+  refreshHUD();
+})();
+
+/* exposed for automated smoke tests */
+window.__stardust = { state, player, crystals, npcs, petals, startGame,
+                      interact, toggleDayNight, isWater, biomeAt };
+</script>
+</body>
+</html>
